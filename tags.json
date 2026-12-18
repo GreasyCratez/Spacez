@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "spacez",
+  "kind": "effect",
+  "style": "reverb",
+  "family": "Verb",
+  "tags": ["hall", "plate", "spring", "shimmer", "reverse", "pedal-style"],
+  "clap": ["audio-effect", "reverb", "stereo"],
+  "vst3": "Fx|Reverb"
+}

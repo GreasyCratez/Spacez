@@ -1,0 +1,47 @@
+{
+  "name": "Spacez",
+  "manufacturer": "GreasyCratez",
+  "version": "0.2.1",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "Spcz",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Reverb",
+  "shortName": "Spacez",
+  "knobs": [
+    {
+      "parameter": 2,
+      "label": "Mix"
+    },
+    {
+      "parameter": 3,
+      "label": "Decay"
+    },
+    {
+      "parameter": 4,
+      "label": "Size"
+    }
+  ],
+  "shiftKnobs": [
+    {
+      "parameter": 1,
+      "label": "Algo"
+    },
+    {
+      "parameter": 5,
+      "label": "Delay"
+    },
+    {
+      "parameter": 7,
+      "label": "High"
+    }
+  ],
+  "file32": "VST/spacez-arm32.so",
+  "file64": "VST/spacez-arm64.so",
+  "description": "Twelve reverb algorithms: hall, room, plate, spring, dual, reverse, modulated echo, a huge inverse-decay abyss, mangled distortion verb, tremolo verb, dynamics verb and shimmer. Ten knobs, freeze and active.",
+  "author": "GreasyCratez",
+  "url": "https://github.com/GreasyCratez/Spacez",
+  "license": "MIT"
+}
