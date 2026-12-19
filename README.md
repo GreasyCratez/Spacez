@@ -1,5 +1,7 @@
 # Spacez
 
+![Spacez](docs/screenshots/spacez.png)
+
 A 12-algorithm reverb effect for Akai MPC standalone hardware, by GreasyCratez. Inspired by the multi-algorithm
 "Space" style of reverb pedal (not affiliated with or endorsed by its maker; no code, samples or captures of it are used).
 
