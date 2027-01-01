@@ -5,7 +5,7 @@
 A 12-algorithm reverb effect for Akai MPC standalone hardware, by GreasyCratez. Inspired by the multi-algorithm
 "Space" style of reverb pedal (not affiliated with or endorsed by its maker; no code, samples or captures of it are used).
 
-**Status 0.2.1.** Sound and parameters are those of 0.1.0; 0.2.0 added the pedal skin; 0.2.1 level-matches three
+**Status 0.2.2.** Sound and parameters are those of 0.1.0; 0.2.0 added the pedal skin; 0.2.1 level-matches three
 programs. DSP-tested, validator 0 errors / 0 warnings, host_sim PASS, preset report PASS. Tested on an MPC Key 61
 (MPC OS 3.11.0.12), see `tested.json`. Not implemented: a BENT (circuit-bent) page, tap tempo, the hot switch.
 
@@ -80,5 +80,6 @@ Open Font License (see `tools/fonts/`).
 
 ## Changes
 
+* **0.2.2** (2027-01-01): skin only. The pedal and its panels lie on a butcher-block desk.
 * **0.2.1** (2026-12-18): first public release. Three programs level-matched against bypass (Mangle, Cathedral,
   Fifths Above, each +4.5 to +5.8 dB over bypass before, now trimmed with Level); the engine is unchanged.

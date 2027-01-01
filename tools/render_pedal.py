@@ -1,4 +1,6 @@
-"""Optional art bake: blender -b -P tools/render_pedal.py [-- --draft] (Blender 5.x), after python tools/face_paint.py.
+"""Optional art bake: blender -b -P tools/render_pedal.py [-- --draft] [-- --desk] [-- --dry] (Blender 5.x), after
+python tools/face_paint.py and python tools/desk_wood.py. The pedal plate is RGBA with its own shadow; --desk renders the
+butcher-block desk alone under the same lights (desk.png, the page background); --dry only prints where the box lands.
 
 The normal MPC build uses this script's checked-in results in tools/chassis/: pedal.png (the colour plate, 1280 x 628)
 and anchors.json (where every live control and the display sit on the screen).
@@ -22,6 +24,8 @@ sys.path.insert(0, str(TOOLS))
 import face_geom as G  # noqa: E402
 
 DRAFT = "--draft" in sys.argv
+DESK = "--desk" in sys.argv          # the desk alone (desk.png)
+DRY = "--dry" in sys.argv            # print the framing, render nothing
 OUT = TOOLS / "chassis"
 OUT.mkdir(exist_ok=True)
 SW, SH = 1280, 628
@@ -44,7 +48,8 @@ for backend in ("OPTIX", "CUDA", "HIP", "METAL"):
         continue
 scene.render.resolution_x, scene.render.resolution_y = SW, SH
 scene.render.resolution_percentage = 100
-scene.render.image_settings.color_mode = "RGB"
+scene.render.film_transparent = not DESK
+scene.render.image_settings.color_mode = "RGB" if DESK else "RGBA"
 scene.world = bpy.data.worlds.new("Dim studio")
 scene.world.use_nodes = True
 scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.17, 0.18, 0.19, 1)
@@ -76,7 +81,6 @@ satin = material("Satin chrome cap", (0.80, 0.80, 0.79), 1.0, 0.24)
 cast = material("Grey cast chassis", srgb((132, 134, 138)), 0.85, 0.42)
 knob_black = material("Soft black knob", (0.011, 0.011, 0.012), 0.0, 0.40, 0.25)
 rubber = material("Black plastic", (0.012, 0.012, 0.012), 0.0, 0.5)
-floor = material("Studio floor", (0.016, 0.016, 0.018), 0.0, 0.55)
 lens = material("Lamp lens", (0.02, 0.02, 0.022), 0.0, 0.08, 0.9)
 glass = material("Smoked display lens", (0.0030, 0.0014, 0.0014), 0.0, 0.16, 0.8)
 screw_black = material("Black oxide screw", (0.02, 0.02, 0.022), 1.0, 0.42)
@@ -184,7 +188,6 @@ def knob(name, x, y, z0, R, h, ribs=44, depth=0.022, dish=False, seg=264):
 
 H = G.PED_H
 U = G.UNIT
-box("Studio floor", (0, 0, -0.05), (300, 300, 0.1), floor, 0)
 box("Cast chassis", (0, 0, H / 2), (G.PED_W, G.PED_L, H), cast, 0.11, 10)
 box("Base plate", (0, 0, 0.012), (G.PED_W - 0.03, G.PED_L - 0.03, 0.05), rubber, 0.01)
 PT = H + 0.020                                             # the plate's top surface
@@ -266,17 +269,60 @@ area("Back strip", (0, 10, 6.5), 760, (1.0, 0.88, 0.74), 12, 1.4)
 
 # camera: in front of and above the pedal, the pedal framed on the upper left of the screen
 TILT = math.radians(21)
-DIST = 27.6
+DIST = 29.05                        # 95 % of the 0.2.1 size: wood shows all round
 target = Vector((0, 0.0, H * 0.60))
 bpy.ops.object.camera_add(location=target + Vector((0, -math.sin(TILT) * DIST, math.cos(TILT) * DIST)))
 cam = bpy.context.object
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam.data.type = "PERSP"
 cam.data.lens = 55.5
-cam.data.shift_x = 0.272
-cam.data.shift_y = -0.098
+cam.data.shift_x = 0.2689
+cam.data.shift_y = -0.0940
 scene.camera = cam
+
+# the desk: an oiled butcher-block top (tools/desk_wood.py, 192 px per inch). Under the pedal it is the shadow catcher, so
+# the plate carries the pedal's real shadow; with --desk it is rendered by itself, as the page background.
+TABLE_W, TABLE_H = 19.2, 10.67          # a little over 18 x 10 in: this wide shot sees more than 18 in of desk
+wood = bpy.data.materials.new("Butcher block")
+wood.use_nodes = True
+wn = wood.node_tree
+wb = wn.nodes["Principled BSDF"]
+wtc = wn.nodes.new("ShaderNodeTexCoord")
+wmp = wn.nodes.new("ShaderNodeMapping")
+wmp.inputs["Location"].default_value = (0.5, 0.5, 0)      # centred on the view below
+wmp.inputs["Scale"].default_value = (1.0 / TABLE_W, 1.0 / TABLE_H, 1)
+wn.links.new(wtc.outputs["Object"], wmp.inputs["Vector"])
+imgs = []
+for fn in ("desk_albedo.png", "desk_height.png"):
+    t = wn.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(str(OUT / fn))
+    t.interpolation = "Cubic"
+    wn.links.new(wmp.outputs["Vector"], t.inputs["Vector"])
+    imgs.append(t)
+imgs[1].image.colorspace_settings.name = "Non-Color"
+wbump = wn.nodes.new("ShaderNodeBump")
+wbump.inputs["Strength"].default_value = 0.22
+wbump.inputs["Distance"].default_value = 0.012
+wrough = wn.nodes.new("ShaderNodeMapRange")       # pores and seams stay matt, the sanded wood takes the oil
+wrough.inputs["To Min"].default_value = 0.68
+wrough.inputs["To Max"].default_value = 0.50
+wn.links.new(imgs[0].outputs["Color"], wb.inputs["Base Color"])
+wn.links.new(imgs[1].outputs["Color"], wbump.inputs["Height"])
+wn.links.new(wbump.outputs["Normal"], wb.inputs["Normal"])
+wn.links.new(imgs[1].outputs["Color"], wrough.inputs["Value"])
+wn.links.new(wrough.outputs["Result"], wb.inputs["Roughness"])
+wb.inputs["Coat Weight"].default_value = 0.10
+wb.inputs["Coat Roughness"].default_value = 0.34
+bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, 0))
+desk_ob = bpy.context.object
+desk_ob.name = "Desk"
+desk_ob.data.materials.append(wood)
+desk_ob.is_shadow_catcher = not DESK
+
 bpy.context.view_layer.update()
+_ray = cam.matrix_world.to_3x3() @ (sum((Vector(c) for c in cam.data.view_frame(scene=scene)), Vector()) / 4.0)
+_hit = cam.location + _ray * (-cam.location.z / _ray.z)            # where the middle of the picture meets the table
+wmp.inputs["Location"].default_value = (0.5 - _hit.x / TABLE_W, 0.5 - _hit.y / TABLE_H, 0)
 
 
 def pixel(pos):
@@ -304,7 +350,18 @@ layout["display"] = {"lens": [face_px(d0[0], d0[1], LT), face_px(d0[2], d0[1], L
                      "text": [face_px(t0[0], t0[1], LT), face_px(t0[2], t0[1], LT), face_px(t0[2], t0[3], LT), face_px(t0[0], t0[3], LT)]}
 corners = [pixel((sx * G.PED_W / 2, sy * G.PED_L / 2, z)) for sx in (-1, 1) for sy in (-1, 1) for z in (0, H)]
 layout["box"] = [min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners)]
-(OUT / "anchors.json").write_text(json.dumps(layout, indent=1) + "\n")
+if not (DRY or DESK):
+    (OUT / "anchors.json").write_text(json.dumps(layout, indent=1) + "\n")
 print("box on screen:", layout["box"])
+if DRY:
+    print("BOX", layout["box"])
+    sys.exit(0)
+if DESK:
+    for o in scene.objects:
+        if o.type == "MESH" and o is not desk_ob:
+            o.hide_render = True
+    scene.render.filepath = str(OUT / ("desk_draft.png" if DRAFT else "desk.png"))
+    bpy.ops.render.render(write_still=True)
+    sys.exit(0)
 scene.render.filepath = str(OUT / ("pedal_draft.png" if DRAFT else "pedal.png"))
 bpy.ops.render.render(write_still=True)

@@ -17,6 +17,9 @@ A Mix / Decay / Size / Delay, B Knob 7 / 8 / 9 / 10, C Low / High / Level / Algo
 plugin's own text, which names what the knob does in the current algorithm ("Gravity Inverse 40%"). Under the pedal, the
 twelve algorithms as keys.
 
+0.2.2: the pedal, the deck and the keys lie on a butcher-block desk (tools/chassis/desk.png, tools/desk_wood.py) with
+wood showing all round; the pedal is at 95 %.
+
 No maker name, logo, product name or copied artwork anywhere.
 
 Usage:  make_skin.py <build/params.json> <out skins dir> [--preview <dir>]
@@ -131,24 +134,37 @@ LAMP = {"Active": (255, 96, 40), "Freeze": (70, 255, 130)}
 CHASSIS = os.path.join(HERE, "chassis")
 with open(os.path.join(CHASSIS, "anchors.json"), encoding="utf-8") as _f:
     ANCH = json.load(_f)
-FACE_S = 56                               # a face knob's film strip cell (pointer only): width
-FACE_H = 54                               # and height (the two knob rows' cells must not overlap: desktop clicks)
-FACE_UP = 23                              # the cap's centre is this far below the cell's top
-ENC_S = 60
+FACE_S = 54                               # a face knob's film strip cell (pointer only): width
+FACE_H = 51                               # and height (the two knob rows' cells must not overlap: desktop clicks)
+FACE_UP = 22                              # the cap's centre is this far below the cell's top
+ENC_S = 58
 
-# The deck: right of the pedal. Three Q-Link columns of four.
-PX, PY, PW, PH = 592, 8, 680, 612
-QPAD = 6
-CELL_W, CELL_H = 198, 118
-COL_X0, COL_PITCH = 610, 222
-ROWS = (106, 232, 358, 484)
-D_KNOB = 64
-NAME_Y = 74
-VAL_Y, VAL_W, VAL_H = 86, 198, 30
+# The deck: a sheet on the desk, right of the pedal. Three Q-Link columns of four. Its left edge comes off the plate (the
+# side jacks), so it follows the framing in render_pedal.py.
+MARGIN, GAP = 26, 22                      # wood round the deck and keys; wood between pedal and deck
+
+
+def _pedal_right():
+    """The pedal's right-most solid pixel on the screen, read off the plate."""
+    a = np.asarray(Image.open(os.path.join(CHASSIS, "pedal.png")).convert("RGBA"))[..., 3]
+    return int(np.where((a > 200).any(axis=0))[0].max())
+
+
+PX, PY = _pedal_right() + GAP, MARGIN
+PW, PH = W - MARGIN - PX, HT - 2 * MARGIN
+QPAD = 5
+CELL_W, CELL_H = 198, 112
+COL_PITCH = 216                           # Q-Link frames 208 wide, 8 apart
+COL_X0 = PX + (PW - (2 * COL_PITCH + CELL_W + 2 * QPAD)) // 2 + QPAD     # the three frames centred in the deck
+ROWS = tuple(PY + 90 + 118 * i for i in range(4))
+D_KNOB = 60
+NAME_Y = 70
+VAL_Y, VAL_W, VAL_H = 82, 198, 30
 # The algorithm keys: under the pedal
-AX, AY, AW, AH = 8, 388, 574, 232
-KEY_W, KEY_H, KEY_GAP = 130, 54, 8
-KEY_X0, KEY_Y0 = AX + 15, AY + 42
+AX, AY = MARGIN, 390
+AW, AH = PX - GAP - AX, HT - MARGIN - AY
+KEY_W, KEY_H, KEY_GAP = 121, 50, 8
+KEY_X0, KEY_Y0 = AX + (AW - (4 * KEY_W + 3 * KEY_GAP)) // 2, AY + 36
 
 DECK_COLS = [("REVERB", ["Mix", "Decay", "Size", "Delay"]),
              ("CHARACTER", ["Knob 7", "Knob 8", "Knob 9", "Knob 10"]),
@@ -573,7 +589,7 @@ def key_img(name, on):
         d.rounded_rectangle([bx0, by - 11 * SS, bx1, by + 11 * SS], radius=3 * SS, fill=(70, 16, 12, 255), outline=(20, 6, 5, 255), width=SS // 2)
     im = downsample(big, w, h)
     p = Print(w, h)
-    p.text((w / 2 + 11, (h - 2) / 2), name.upper(), 20, WHITE if on else (196, 197, 200), track=1.3, path=FONT_SEMI)
+    p.text((w / 2 + 11, (h - 2) / 2), name.upper(), 19, WHITE if on else (196, 197, 200), track=0.6, path=FONT_SEMI)
     im.alpha_composite(p.flat())
     return im
 
@@ -658,37 +674,53 @@ def minimap(p, x, y, lit):
         p.dot(x + u * sx, y + v * sy - 0.5, 1.5, (112, 114, 120))
 
 
+def desk_bg():
+    """Behind everything: the butcher-block desk, lit like the pedal (render_pedal.py --desk)."""
+    im = Image.open(os.path.join(CHASSIS, "desk.png")).convert("RGBA")
+    if im.size != (W, HT):
+        raise ValueError("tools/chassis/desk.png must be %dx%d" % (W, HT))
+    return im
+
+
+def lay_panel(im, pan, x, y):
+    """A panel lying on the desk: a tight contact shadow and a wider soft one, thrown right and down like the pedal's
+    (the key light is up and to the left)."""
+    a = pan.getchannel("A")
+    for dx, dy, blur, alpha in ((2, 3, 2.5, 150), (7, 10, 13, 115)):
+        sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        sh.paste((18, 10, 4, alpha), (x + dx, y + dy), a)
+        im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur)))
+    im.alpha_composite(pan, (x, y))
+
+
 def draw_page():
     plate = Image.open(os.path.join(CHASSIS, "pedal.png")).convert("RGBA")
     if plate.size != (W, HT):
         raise ValueError("tools/chassis/pedal.png must be %dx%d" % (W, HT))
-    im = plate.copy()
+    im = desk_bg()
+    im.alpha_composite(plate)
     x, y, _, _ = disp_box()
     im.alpha_composite(display_dark(), (x, y))
 
     for (px_, py_, pw_, ph_, seed) in ((PX, PY, PW, PH, 9), (AX, AY, AW, AH, 23)):
-        pan = panel(pw_, ph_, seed)
-        sh = Image.new("RGBA", (W, HT), (0, 0, 0, 0))
-        sh.paste((0, 0, 0, 200), (px_ - 4, py_ + 7), pan.getchannel("A"))
-        im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(9)))
-        im.alpha_composite(pan, (px_, py_))
+        lay_panel(im, panel(pw_, ph_, seed), px_, py_)
 
     p = Print(W, HT)
     # deck header
     left, right = col_x(0) - QPAD + 2, col_x(2) + CELL_W + QPAD - 2
-    p.text((left, 36), "CONTROL DECK", 25, WHITE, track=2.6, anchor="lm")
-    p.text((right, 38), "Q-LINK COLUMNS", 15, DIM, track=1.8, anchor="rm")
-    p.line([(left, 56), (right, 56)], width=1.6, fill=RED_LINE)
+    p.text((left, PY + 28), "CONTROL DECK", 25, WHITE, track=2.6, anchor="lm")
+    p.text((right, PY + 30), "Q-LINK COLUMNS", 15, DIM, track=1.8, anchor="rm")
+    p.line([(left, PY + 45), (right, PY + 45)], width=1.6, fill=RED_LINE)
     for c, (title, params) in enumerate(DECK_COLS):
         x0 = col_x(c) - QPAD
-        p.text((x0 + 4, 79), title, 16, RED_TEXT, track=1.8, anchor="lm")
-        minimap(p, x0 + CELL_W + 2 * QPAD - MAP_W - 2, 62, set(params))
+        p.text((x0 + 4, PY + 67), title, 16, RED_TEXT, track=1.8, anchor="lm")
+        minimap(p, x0 + CELL_W + 2 * QPAD - MAP_W - 2, PY + 51, set(params))
     for wd in deck_widgets():
         im.alpha_composite(value_slot(VAL_W, VAL_H), (wd["x"] + (CELL_W - VAL_W) // 2, wd["y"] + VAL_Y))
         p.text((wd["x"] + CELL_W / 2, wd["y"] + NAME_Y), NAMES[wd["param"]], 15.5, WHITE, track=1.9)
     # algorithm keys
-    p.text((AX + 19, AY + 23), "ALGORITHM", 20, WHITE, track=2.4, anchor="lm")
-    p.text((AX + AW - 19, AY + 24), "NEXT ON THE PEDAL STEPS THROUGH THEM", 15, DIM, track=1.0, anchor="rm")
+    p.text((AX + 19, AY + 20), "ALGORITHM", 20, WHITE, track=2.4, anchor="lm")
+    p.text((AX + AW - 19, AY + 21), "NEXT ON THE PEDAL STEPS THROUGH THEM", 15, DIM, track=1.0, anchor="rm")
     im.alpha_composite(p.flat())
     return im
 
@@ -777,7 +809,7 @@ def all_widgets():
 
 def build_tui():
     cell_defs = {}
-    bgc = "ff101012"
+    bgc = "ff5e4330"
     ch = children_for(all_widgets(), cell_defs)
     tabs = [obj(("version", 1), ("tabName", "PEDAL"), ("fnKeyIndex", 0), ("fnKeySubIndex", 0),
                 ("componentDefinition", component_definition([], ch, bgc, bg_image="bg_pedal.png")),
